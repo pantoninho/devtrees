@@ -31,6 +31,7 @@ import type { ServiceStatus } from "./driver.js";
 import { readRegistry } from "./registry.js";
 import { readPendingReload } from "./reload-pending.js";
 import { resolveRunningSelection, serviceNamespaces } from "./selection.js";
+import { readWorktreeBranch } from "./worktree-branch.js";
 import { classifyService, type ServiceVerdict } from "./service-state.js";
 import type { Namespace } from "./stack.js";
 import {
@@ -161,6 +162,18 @@ export interface InstanceInfo {
    * longer lists them.
    */
   readonly reloadPending?: boolean;
+  /**
+   * Where the worktree lives (#288): the `working_dir` its derived config
+   * pins, the same value `prune` reports (`readWorktreePath`). `""` when the
+   * derived config is gone. Set for `worktree` instances only.
+   */
+  readonly worktreePath?: string;
+  /**
+   * The worktree's current branch, without `refs/heads/` (#288); `null` when
+   * detached, unknown, or the worktree folder is gone. Set for `worktree`
+   * instances only.
+   */
+  readonly branch?: string | null;
 }
 
 /**
@@ -408,7 +421,7 @@ function readPortsByProcess(doc: DerivedConfigDoc): Record<string, Record<string
 interface DerivedConfigDoc {
   readonly processes?: Record<
     string,
-    { environment?: ReadonlyArray<unknown>; namespace?: unknown } | null
+    { environment?: ReadonlyArray<unknown>; namespace?: unknown; working_dir?: unknown } | null
   >;
   readonly [DEVTREES_METADATA_KEY]?: { ports_by_service?: unknown };
 }
@@ -648,14 +661,16 @@ export async function discoverInstances(
         pendingServices: pending?.services ?? [],
         fetch: deps.getServiceStatuses,
       });
+      const kind = kindFor(stem);
       return {
         id: stem,
-        kind: kindFor(stem),
+        kind,
         socketPath,
         ports: flattenPorts(readPortsByProcess(configDoc)),
         blockBase,
         reloadPending: pending !== undefined,
         ...view,
+        ...(kind === "worktree" ? worktreeLocation(configDoc) : {}),
       };
     }),
   );
@@ -749,16 +764,26 @@ function bootedNamespaces(
 export function readWorktreePath(configPath: string): string {
   if (!existsSync(configPath)) return "";
   try {
-    const doc = (parseYaml(readFileSync(configPath, "utf8")) ?? {}) as {
-      processes?: Record<string, { working_dir?: unknown }>;
-    };
-    for (const proc of Object.values(doc.processes ?? {})) {
-      if (typeof proc.working_dir === "string" && proc.working_dir !== "") {
-        return proc.working_dir;
-      }
-    }
+    return worktreePathOf(readDerivedDoc(configPath));
   } catch {
     // Best-effort: a malformed config can't block the sweep.
+    return "";
+  }
+}
+
+/** The first non-empty `working_dir` among a derived config's processes, or `""`. */
+function worktreePathOf(doc: DerivedConfigDoc): string {
+  for (const proc of Object.values(doc.processes ?? {})) {
+    if (typeof proc?.working_dir === "string" && proc.working_dir !== "") return proc.working_dir;
   }
   return "";
+}
+
+/** A worktree instance's path and current branch, as `ls --json` reports them (#288). */
+function worktreeLocation(doc: DerivedConfigDoc): {
+  readonly worktreePath: string;
+  readonly branch: string | null;
+} {
+  const worktreePath = worktreePathOf(doc);
+  return { worktreePath, branch: readWorktreeBranch(worktreePath) };
 }

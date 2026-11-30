@@ -925,3 +925,74 @@ describe("discoverInstances — namespaces and per-service state (#226)", () => 
     expect(instance).toMatchObject({ status: "stale", servicesRead: "skipped", namespaces: [] });
   });
 });
+
+describe("discoverInstances — worktree path and branch (#288)", () => {
+  /** A worktree folder whose git dir's HEAD reads `head`. */
+  function fakeWorktree(head: string): string {
+    const root = mkdtempSync(join(tmpdir(), "dt-wt-"));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, ".git"));
+    writeFileSync(join(root, ".git", "HEAD"), `${head}\n`, "utf8");
+    return root;
+  }
+
+  /** A derived config whose processes run in `workingDir`, as `up` pins it. */
+  function writeConfigAt(anchor: string, id: string, workingDir: string): void {
+    const yaml = `processes:\n  web:\n    command: noop\n    working_dir: ${workingDir}\n`;
+    writeFileSync(join(anchor, "devtrees", `${id}.yaml`), yaml, "utf8");
+  }
+
+  it("reports a worktree instance's path and its branch without refs/heads/", async () => {
+    const anchor = tmpAnchor();
+    const wt = fakeWorktree("ref: refs/heads/feat/login");
+    writeConfigAt(anchor, "login", wt);
+    touchSocketMarker(anchor, "login");
+
+    const [instance] = await discoverInstances(anchor);
+
+    expect(instance).toMatchObject({ worktreePath: wt, branch: "feat/login" });
+  });
+
+  it("reports a detached HEAD as branch null", async () => {
+    const anchor = tmpAnchor();
+    const wt = fakeWorktree("0123456789abcdef0123456789abcdef01234567");
+    writeConfigAt(anchor, "login", wt);
+    touchSocketMarker(anchor, "login");
+
+    const [instance] = await discoverInstances(anchor);
+
+    expect(instance).toMatchObject({ worktreePath: wt, branch: null });
+  });
+
+  it("keeps the path but reports branch null when the worktree folder is gone", async () => {
+    const anchor = tmpAnchor();
+    const wt = fakeWorktree("ref: refs/heads/main");
+    writeConfigAt(anchor, "login", wt);
+    touchSocketMarker(anchor, "login");
+    rmSync(wt, { recursive: true, force: true });
+
+    const [instance] = await discoverInstances(anchor);
+
+    expect(instance).toMatchObject({ id: "login", worktreePath: wt, branch: null });
+  });
+
+  it("reports an empty path and branch null when the derived config is gone", async () => {
+    const anchor = tmpAnchor();
+    touchSocketMarker(anchor, "login");
+
+    const [instance] = await discoverInstances(anchor);
+
+    expect(instance).toMatchObject({ worktreePath: "", branch: null });
+  });
+
+  it("gives the shared instance neither field", async () => {
+    const anchor = tmpAnchor();
+    writeConfigAt(anchor, SHARED_INSTANCE_ID, fakeWorktree("ref: refs/heads/main"));
+    touchSocketMarker(anchor, SHARED_INSTANCE_ID);
+
+    const [instance] = await discoverInstances(anchor);
+
+    expect(instance).not.toHaveProperty("worktreePath");
+    expect(instance).not.toHaveProperty("branch");
+  });
+});

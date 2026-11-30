@@ -766,7 +766,8 @@ class LsCommand extends DevtreesCommand {
       "tier (isolated or shared), state (active, dead or done) and pid (shown only while " +
       "the process is running). A stopped service reads `dead`, like a crashed one. " +
       "`--json` always carries each instance's `namespaces`, `services_read` and " +
-      "`reload_pending`, and each service's `namespaces`, `tier`, `state` and `pid` next " +
+      "`reload_pending` (and, for a worktree instance, its `worktreePath` and `branch`, " +
+      "`null` when detached or gone), and each service's `namespaces`, `tier`, `state` and `pid` next " +
       "to process-compose's own `status`. Each instance is read for at most 5s; one that " +
       "does not answer is listed with its namespaces and services unknown " +
       "(`services_read: unresponsive`). `--json` also carries `shared_ports`, the stable " +
