@@ -198,6 +198,10 @@ export interface LsInstanceRow {
   readonly servicesRead?: "ok" | "unresponsive" | "skipped";
   /** A timed-out hot-reload of the instance is still pending (#191, #226). */
   readonly reloadPending?: boolean;
+  /** Where a worktree instance's worktree lives (#288); `""` when not known. */
+  readonly worktreePath?: string;
+  /** A worktree instance's current branch (#288); `null` when detached or gone. */
+  readonly branch?: string | null;
 }
 
 /** `ls` rendering options beyond the mode. */
@@ -344,6 +348,10 @@ interface LsInstanceJson {
   readonly reload_pending: boolean;
   readonly services: ReadonlyArray<LsListedServiceJson>;
   readonly block_base?: number;
+  /** Worktree instances only (#288), named as `prune` names it. */
+  readonly worktreePath?: string;
+  /** Worktree instances only (#288). */
+  readonly branch?: string | null;
 }
 
 function lsServiceJson(svc: LsServiceRow): LsServiceJson {
@@ -370,8 +378,17 @@ function lsInstanceJson(row: LsInstanceRow): LsInstanceJson {
     services_read: row.servicesRead ?? "skipped",
     reload_pending: row.reloadPending ?? false,
     services: (row.services ?? []).map(lsListedServiceJson),
+    ...(row.blockBase === undefined ? {} : { block_base: row.blockBase }),
   };
-  return row.blockBase === undefined ? base : { ...base, block_base: row.blockBase };
+  return row.kind === "worktree" ? { ...base, ...worktreeLocationJson(row) } : base;
+}
+
+/** A worktree row's `worktreePath` and `branch` (#288); the shared row gets neither. */
+function worktreeLocationJson(row: LsInstanceRow): {
+  readonly worktreePath: string;
+  readonly branch: string | null;
+} {
+  return { worktreePath: row.worktreePath ?? "", branch: row.branch ?? null };
 }
 
 /**

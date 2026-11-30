@@ -278,7 +278,46 @@ describe("output formatter — formatLs", () => {
       reload_pending: false,
       services: [],
       block_base: 40097,
+      worktreePath: "",
+      branch: null,
     });
+  });
+
+  it("in JSON mode, carries a worktree row's worktreePath and branch, and not the shared row's (#288)", () => {
+    const result = formatLs(
+      [
+        { ...rows[0]!, worktreePath: "/should/not/show", branch: "main" },
+        { ...rows[1]!, worktreePath: "/repo/.claude/worktrees/beta", branch: "feat/beta" },
+        {
+          id: "gamma",
+          kind: "worktree",
+          status: "running",
+          ports: {},
+          worktreePath: "/g",
+          branch: null,
+        },
+      ],
+      "json",
+    );
+    const parsed = JSON.parse(result.stdout) as {
+      ls: { instances: ReadonlyArray<Record<string, unknown>> };
+    };
+    expect(parsed.ls.instances[0]).not.toHaveProperty("worktreePath");
+    expect(parsed.ls.instances[0]).not.toHaveProperty("branch");
+    expect(parsed.ls.instances[1]).toMatchObject({
+      worktreePath: "/repo/.claude/worktrees/beta",
+      branch: "feat/beta",
+    });
+    expect(parsed.ls.instances[2]).toMatchObject({ worktreePath: "/g", branch: null });
+  });
+
+  it("in human mode, does not show the worktree path or branch (#288)", () => {
+    const result = formatLs(
+      [{ ...rows[1]!, worktreePath: "/repo/.claude/worktrees/beta", branch: "feat/beta" }],
+      "human",
+    );
+    expect(result.stdout).not.toContain("/repo/.claude/worktrees/beta");
+    expect(result.stdout).not.toContain("feat/beta");
   });
 
   it("in JSON mode with no instances, emits {ls:{instances:[]}} (not 'no instances' text)", () => {
