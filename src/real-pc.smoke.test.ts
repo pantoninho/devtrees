@@ -376,6 +376,8 @@ const FIELD_HANDLERS: Readonly<Record<string, FieldHandler>> = {
   block_base: () => 0,
   // A service's live pid (#226) — which one it is changes every run.
   pid: (v) => (typeof v === "number" ? 0 : PASS),
+  // The worktree's absolute path (#288) lives under a per-run tmp dir.
+  worktreePath: (v) => (typeof v === "string" && v !== "" ? "<WT_PATH>" : PASS),
 };
 
 function normaliseField(key: string, value: unknown, worktreeId: string): unknown {

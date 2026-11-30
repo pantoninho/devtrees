@@ -53,7 +53,9 @@
             "pid": 0
           }
         ],
-        "block_base": 0
+        "block_base": 0,
+        "worktreePath": "<WT_PATH>",
+        "branch": "login"
       }
     ],
     "shared_ports": {
